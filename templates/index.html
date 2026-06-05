@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kitchen</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, sans-serif;
+      background: #f6f6f6;
+      color: #1a1a1a;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #fff;
+      border-bottom: 1px solid #e8e8e8;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      padding: 0 16px;
+    }
+    .tabs { display: flex; }
+    .tab-btn {
+      padding: 15px 14px;
+      border: none;
+      background: none;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      color: #999;
+      border-bottom: 2px solid transparent;
+      letter-spacing: 0.2px;
+      flex: 1;
+      text-align: center;
+    }
+    .tab-btn.active { color: #1a1a1a; border-bottom-color: #1a1a1a; }
+    .tab-btn:hover:not(.active) { color: #555; }
+
+    .section { display: none; max-width: 640px; margin: 0 auto; padding: 24px 16px 60px; }
+    .section.active { display: block; }
+
+    h2 { font-size: 22px; font-weight: 700; margin-bottom: 20px; }
+
+    .card {
+      background: #fff;
+      border: 1px solid #e8e8e8;
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-title { font-size: 15px; font-weight: 600; flex: 1; min-width: 0; }
+
+    .body { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid #f0f0f0; }
+    .body.open { display: block; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 0;
+      border-bottom: 1px solid #f5f5f5;
+    }
+    .row:last-child { border-bottom: none; }
+
+    input[type=checkbox] {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      cursor: pointer;
+      accent-color: #22a35a;
+    }
+
+    .icon { font-size: 13px; width: 18px; text-align: center; flex-shrink: 0; font-weight: 700; }
+    .in  { color: #22a35a; }
+    .out { color: #d93025; }
+    .unk { color: #ccc; }
+
+    .item-label { flex: 1; font-size: 14px; cursor: pointer; }
+    .item-label.strikethrough { text-decoration: line-through; color: #aaa; }
+
+    .add-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .add-form input {
+      flex: 1;
+      padding: 9px 12px;
+      border: 1px solid #ddd;
+      border-radius: 7px;
+      font-size: 14px;
+      outline: none;
+      background: #fff;
+    }
+    .add-form input:focus { border-color: #aaa; }
+
+    .btn {
+      padding: 9px 14px;
+      border: 1px solid #ddd;
+      background: #fff;
+      border-radius: 7px;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn:hover { background: #f5f5f5; }
+    .btn-dark { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+    .btn-dark:hover { background: #333; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .icon-btn { background: none; border: none; cursor: pointer; color: #ccc; font-size: 16px; padding: 2px 4px; line-height: 1; }
+    .icon-btn:hover { color: #d93025; }
+    .expand-btn { background: none; border: none; cursor: pointer; color: #aaa; font-size: 12px; padding: 2px 6px; }
+    .expand-btn:hover { color: #555; }
+
+    .divider-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #bbb;
+      margin: 18px 0 8px;
+    }
+
+    .empty { color: #ccc; font-size: 13px; padding: 8px 0; }
+
+    .auto-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px solid #f5f5f5;
+      font-size: 14px;
+      color: #555;
+    }
+    .auto-row:last-child { border-bottom: none; }
+    .auto-row .icon { color: #d93025; }
+
+    .receipt-meta { display: flex; flex-direction: column; gap: 2px; }
+    .receipt-store { font-size: 15px; font-weight: 600; }
+    .receipt-date  { font-size: 11px; color: #aaa; }
+    .receipt-total { font-size: 18px; font-weight: 700; }
+    .receipt-line  { display: flex; justify-content: space-between; font-size: 13px; color: #666; padding: 3px 0; }
+
+    .banner {
+      background: #1a1a1a;
+      color: #fff;
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .banner-label { font-size: 11px; color: #888; margin-bottom: 4px; }
+    .banner-amount { font-size: 30px; font-weight: 700; }
+
+    .bar-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f5f5f5; font-size: 13px; }
+    .bar-row:last-child { border-bottom: none; }
+    .bar-name { flex: 0 0 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #444; }
+    .bar-track { flex: 1; height: 3px; background: #eee; border-radius: 2px; }
+    .bar-fill  { height: 3px; background: #1a1a1a; border-radius: 2px; }
+    .bar-val   { min-width: 52px; text-align: right; font-weight: 500; }
+
+    .upload-label {
+      display: block;
+      border: 2px dashed #ddd;
+      border-radius: 10px;
+      padding: 28px;
+      text-align: center;
+      cursor: pointer;
+      color: #aaa;
+      font-size: 14px;
+      transition: border-color 0.15s;
+    }
+    .upload-label:hover { border-color: #aaa; color: #666; }
+
+    .scan-msg { padding: 10px 14px; border-radius: 7px; font-size: 13px; margin-top: 8px; display: none; }
+    .scan-msg.show { display: block; }
+    .scan-msg.loading { background: #f5f5f5; color: #666; }
+    .scan-msg.ok  { background: #f0faf5; color: #22a35a; }
+    .scan-msg.err { background: #fff5f5; color: #d93025; }
+
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1a1a1a;
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      z-index: 999;
+      opacity: 0;
+      transition: opacity 0.25s;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+
+    .section-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    .section-top h2 { margin: 0; }
+  </style>
+</head>
+<body>
+
+<header>
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="switchTab('meals', this)">Meals</button>
+    <button class="tab-btn" onclick="switchTab('inventory', this)">Inventory</button>
+    <button class="tab-btn" onclick="switchTab('shopping', this)">Shopping</button>
+    <button class="tab-btn" onclick="switchTab('receipts', this)">Receipts</button>
+  </nav>
+</header>
+
+<div id="tab-meals" class="section active">
+  <div class="section-top">
+    <h2>Meals</h2>
+    <label class="btn" style="cursor:pointer;">
+      ↑ Scan Recipe
+      <input type="file" accept="image/*" style="display:none" onchange="scanRecipe(this)">
+    </label>
+  </div>
+  <div class="add-form">
+    <input type="text" id="meal-input" placeholder="Meal name…" onkeydown="if(event.key==='Enter')addMeal()">
+    <button class="btn btn-dark" onclick="addMeal()">Add</button>
+  </div>
+  <div id="meals-list"></div>
+</div>
+
+<div id="tab-inventory" class="section">
+  <h2>Inventory</h2>
+  <div class="add-form">
+    <input type="text" id="section-input" placeholder="New section name…" onkeydown="if(event.key==='Enter')addSection()">
+    <button class="btn btn-dark" onclick="addSection()">Add Section</button>
+  </div>
+  <div id="inventory-list"></div>
+</div>
+
+<div id="tab-shopping" class="section">
+  <h2>Shopping List</h2>
+  <div class="divider-label">Extras</div>
+  <div class="add-form">
+    <input type="text" id="extra-input" placeholder="Add extra item…" onkeydown="if(event.key==='Enter')addExtra()">
+    <button class="btn btn-dark" onclick="addExtra()">Add</button>
+  </div>
+  <div id="extras-list"></div>
+  <div class="divider-label" style="margin-top:22px;">Needed for Meals</div>
+  <div id="auto-list"></div>
+</div>
+
+<div id="tab-receipts" class="section">
+  <h2>Receipts</h2>
+  <div id="stats-area"></div>
+  <label class="upload-label">
+    📷 &nbsp;Tap to photograph or upload a receipt
+    <input type="file" accept="image/*" capture="environment" style="display:none" onchange="scanReceipt(this)">
+  </label>
+  <div id="scan-msg" class="scan-msg"></div>
+  <div style="margin-top:20px;" id="receipts-list"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+async function api(url, method='GET', body=null) {
+  const opts={method,headers:{}};
+  if(body){opts.body=JSON.stringify(body);opts.headers['Content-Type']='application/json';}
+  const r=await fetch(url,opts);return r.json();
+}
+let toastTimer;
+function toast(msg,isErr=false){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.style.background=isErr?'#d93025':'#1a1a1a';
+  el.classList.add('show');clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),3000);
+}
+function switchTab(name,btn){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');btn.classList.add('active');
+  ({meals:loadMeals,inventory:loadInventory,shopping:loadShopping,receipts:loadReceipts})[name]();
+}
+let meals=[];
+async function loadMeals(){meals=await api('/api/meals');renderMeals();}
+function statusIcon(s){
+  if(s==='in_stock')return'<span class="icon in">✓</span>';
+  if(s==='out_of_stock')return'<span class="icon out">✕</span>';
+  return'<span class="icon unk">·</span>';
+}
+function renderMeals(){
+  const el=document.getElementById('meals-list');
+  if(!meals.length){el.innerHTML='<p class="empty">No meals yet.</p>';return;}
+  el.innerHTML=meals.map(m=>`
+    <div class="card" id="meal-${m.id}">
+      <div class="card-header">
+        <span class="card-title">${esc(m.name)}</span>
+        <button class="expand-btn" onclick="toggleBody('meal-body-${m.id}')">▾ ingredients</button>
+        <button class="icon-btn" onclick="deleteMeal(${m.id})">×</button>
+      </div>
+      <div class="body" id="meal-body-${m.id}">
+        <div id="ing-list-${m.id}">${renderIngs(m.ingredients)}</div>
+        <div class="add-form" style="margin-top:10px;margin-bottom:0;">
+          <input type="text" id="ing-input-${m.id}" placeholder="Ingredient…" onkeydown="if(event.key==='Enter')addIng(${m.id})">
+          <button class="btn btn-sm" onclick="addIng(${m.id})">Add</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+function renderIngs(ings){
+  if(!ings.length)return'<p class="e
