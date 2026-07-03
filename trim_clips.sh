@@ -20,16 +20,23 @@ set -u
 # ---------------------------------------------------------------------------
 NOISE_THRESHOLD="-35dB"     # audio quieter than this counts as silence
 MIN_SILENCE_DURATION="0.3"  # a gap must last at least this long (sec) to count
-START_PAD="0.05"            # back the IN point this many sec INTO the leading
-                            #   silence so the first word isn't clipped.
-                            #   Set to 0 for a dead-tight start.
+START_PAD="0"               # back the IN point this many sec INTO the leading
+                            #   silence. 0 = dead-tight start (cuts exactly
+                            #   where speech begins).
 END_BUFFER="0"              # push the OUT point this many sec INTO the trailing
-                            #   silence for a natural tail. Set to 0 for a
-                            #   dead-tight end (cuts right at last speech).
+                            #   silence. 0 = dead-tight end (cuts exactly
+                            #   where speech ends).
 LEAD_EPSILON="0.15"         # first silence must begin within this many sec of 0
                             #   to be treated as leading silence to remove
 TAIL_EPSILON="0.15"         # last silence must end within this many sec of the
                             #   clip end to be treated as trailing silence
+MERGE_GAP="0.2"             # ffmpeg's silencedetect sometimes reports one
+                            #   continuous silence as several adjacent segments
+                            #   (a brief blip/breath or filter artifact between
+                            #   them). Chain segments separated by less than
+                            #   this many sec into a single silence block so
+                            #   the whole thing gets trimmed, not just the
+                            #   first piece.
 MIN_OUTPUT="0.20"           # if the kept segment is shorter than this, skip the
                             #   file (probably all-silence / no speech found)
 
@@ -121,51 +128,77 @@ while IFS= read -r -d '' FILE; do
     ENDS=$(printf '%s\n' "$SILENCE" | grep 'silence_end' \
         | sed 's/.*silence_end: //' | awk '{ print $1 }')
 
-    # --- Walk the starts (no arrays: while-read + here-string) -------------
-    FIRST_START=""
-    LAST_START=""
-    N_STARTS=0
+    # --- Walk the starts into an array --------------------------------------
+    STARTS_ARR=()
     while IFS= read -r LINE; do
         [ -z "$LINE" ] && continue
-        [ -z "$FIRST_START" ] && FIRST_START="$LINE"
-        LAST_START="$LINE"
-        N_STARTS=$((N_STARTS + 1))
+        STARTS_ARR+=("$LINE")
     done <<< "$STARTS"
+    N_STARTS=${#STARTS_ARR[@]}
 
-    # --- Walk the ends -----------------------------------------------------
-    FIRST_END=""
-    LAST_END=""
-    N_ENDS=0
+    # --- Walk the ends into an array ----------------------------------------
+    ENDS_ARR=()
     while IFS= read -r LINE; do
         [ -z "$LINE" ] && continue
-        [ -z "$FIRST_END" ] && FIRST_END="$LINE"
-        LAST_END="$LINE"
-        N_ENDS=$((N_ENDS + 1))
+        ENDS_ARR+=("$LINE")
     done <<< "$ENDS"
+    N_ENDS=${#ENDS_ARR[@]}
 
     # --- Decide the IN point (trim leading silence) ------------------------
     # Leading silence exists only if the FIRST silence begins right at the top.
     # A silence that starts later is a mid-clip pause and must NOT move the IN.
+    # ffmpeg's silencedetect can report one continuous silence as several
+    # adjacent segments, so chain segments separated by <= MERGE_GAP into a
+    # single leading block instead of stopping at the first one.
     TRIM_START="0"
-    if [ -n "$FIRST_START" ] && [ -n "$FIRST_END" ]; then
-        LEADING=$(awk -v s="$FIRST_START" -v e="$LEAD_EPSILON" \
+    if [ "$N_STARTS" -gt 0 ] && [ "$N_ENDS" -gt 0 ]; then
+        LEADING=$(awk -v s="${STARTS_ARR[0]}" -v e="$LEAD_EPSILON" \
             'BEGIN { print (s <= e) ? 1 : 0 }')
         if [ "$LEADING" = "1" ]; then
-            TRIM_START="$FIRST_END"
+            LEAD_END="${ENDS_ARR[0]}"
+            i=1
+            while [ "$i" -lt "$N_STARTS" ] && [ "$i" -lt "$N_ENDS" ]; do
+                CONTIGUOUS=$(awk -v s="${STARTS_ARR[$i]}" -v e="$LEAD_END" -v m="$MERGE_GAP" \
+                    'BEGIN { print ((s - e) <= m) ? 1 : 0 }')
+                [ "$CONTIGUOUS" != "1" ] && break
+                LEAD_END="${ENDS_ARR[$i]}"
+                i=$((i + 1))
+            done
+            TRIM_START="$LEAD_END"
         fi
     fi
 
     # --- Decide the OUT point (trim trailing silence) ----------------------
     # The last silence reaches the end if it never closed (more starts than
-    # ends) OR its close lands within TAIL_EPSILON of the clip end.
+    # ends) OR its close lands within TAIL_EPSILON of the clip end. Same
+    # chaining as above, walked backwards, to absorb adjacent segments.
     TRIM_END="$DURATION"
-    if [ "$N_STARTS" -gt "$N_ENDS" ] && [ -n "$LAST_START" ]; then
-        TRIM_END="$LAST_START"
-    elif [ -n "$LAST_END" ] && [ -n "$LAST_START" ]; then
-        REACHES_END=$(awk -v le="$LAST_END" -v d="$DURATION" -v e="$TAIL_EPSILON" \
+    if [ "$N_STARTS" -gt "$N_ENDS" ] && [ "$N_STARTS" -gt 0 ]; then
+        j=$((N_STARTS - 1))
+        TRAIL_START="${STARTS_ARR[$j]}"
+        while [ "$j" -gt 0 ]; do
+            CONTIGUOUS=$(awk -v s="${STARTS_ARR[$j]}" -v e="${ENDS_ARR[$((j - 1))]}" -v m="$MERGE_GAP" \
+                'BEGIN { print ((s - e) <= m) ? 1 : 0 }')
+            [ "$CONTIGUOUS" != "1" ] && break
+            j=$((j - 1))
+            TRAIL_START="${STARTS_ARR[$j]}"
+        done
+        TRIM_END="$TRAIL_START"
+    elif [ "$N_ENDS" -gt 0 ] && [ "$N_STARTS" -gt 0 ]; then
+        LAST=$((N_ENDS - 1))
+        REACHES_END=$(awk -v le="${ENDS_ARR[$LAST]}" -v d="$DURATION" -v e="$TAIL_EPSILON" \
             'BEGIN { print ((d - le) <= e) ? 1 : 0 }')
         if [ "$REACHES_END" = "1" ]; then
-            TRIM_END="$LAST_START"
+            j="$LAST"
+            TRAIL_START="${STARTS_ARR[$j]}"
+            while [ "$j" -gt 0 ]; do
+                CONTIGUOUS=$(awk -v s="${STARTS_ARR[$j]}" -v e="${ENDS_ARR[$((j - 1))]}" -v m="$MERGE_GAP" \
+                    'BEGIN { print ((s - e) <= m) ? 1 : 0 }')
+                [ "$CONTIGUOUS" != "1" ] && break
+                j=$((j - 1))
+                TRAIL_START="${STARTS_ARR[$j]}"
+            done
+            TRIM_END="$TRAIL_START"
         fi
     fi
 
