@@ -23,9 +23,9 @@ MIN_SILENCE_DURATION="0.3"  # a gap must last at least this long (sec) to count
 START_PAD="0.05"            # back the IN point this many sec INTO the leading
                             #   silence so the first word isn't clipped.
                             #   Set to 0 for a dead-tight start.
-END_BUFFER="0.05"           # push the OUT point this many sec INTO the trailing
-                            #   silence for a natural tail ("cuts slightly into
-                            #   silence for a tight end trim").
+END_BUFFER="0"              # push the OUT point this many sec INTO the trailing
+                            #   silence for a natural tail. Set to 0 for a
+                            #   dead-tight end (cuts right at last speech).
 LEAD_EPSILON="0.15"         # first silence must begin within this many sec of 0
                             #   to be treated as leading silence to remove
 TAIL_EPSILON="0.15"         # last silence must end within this many sec of the
